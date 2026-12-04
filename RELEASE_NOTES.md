@@ -1,0 +1,109 @@
+# v0.5.0
+
+주기적 전체 조회를 없애고 변경이 있을 때만 조정하도록 바꾼 버전입니다. 실행 이력 보존 개수도 추가했습니다.
+
+## Changed
+
+- 조정 방식: `POLL_INTERVAL`(20초)마다 전체 목록 조회 → **watch 이벤트 기반**
+  - CronDaemonJob, CronDaemonRun, operator 가 만든 Job(`crondaemonjob.io/name` 라벨) 3개 스트림
+  - 스케줄은 매 분 경계에 캐시된 정의로만 계산, 실행할 때가 됐을 때만 API 호출
+  - `RESYNC_INTERVAL`(기본 10m)마다 전체 재조회 — 놓친 이벤트 대비
+  - `RECONCILE_MODE=poll` 로 이전 방식 유지 가능 (`POLL_INTERVAL` 사용)
+- Worker 종료 → Completion 생성, Completion 종료 → Run 완료 표시가 최대 20초 지연에서 약 1초로 단축
+
+## Added
+
+- `spec.runHistoryLimit` (기본 10, 0 이면 전부 보존): 정의별로 끝난 CronDaemonRun 을 최신 N개만 남기고 삭제. Job 은 Run 소유라 함께 정리됨. 진행 중인 Run 은 대상 아님
+
+## RBAC
+
+- `jobs`: `watch` 추가
+- `crondaemonruns`: `delete` 추가
+
+## Upgrade
+
+CRD(`crondaemonjobs`)와 RBAC 을 먼저 적용한 뒤 이미지를 교체. `POLL_INTERVAL` 환경변수는 watch 방식에서 쓰이지 않음.
+
+# v0.4.0
+
+실행 정의와 실제 실행 인스턴스를 분리하고, Prometheus/Alertmanager 기반 장애 진단 트리거를 공용 구조로 연결한 버전입니다.
+
+## Architecture change
+
+기존:
+
+```text
+CronDaemonJob -> Worker Jobs -> Completion
+```
+
+v0.4.0:
+
+```text
+CronDaemonJob --schedule--> CronDaemonRun
+Manual -------------------> CronDaemonRun
+Alertmanager -> adapter ---> CronDaemonRun
+                              |
+                              v
+                         Worker Jobs
+                              |
+                         Completion
+```
+
+## Added
+
+- `CronDaemonRun` (`cdjr`) CRD
+- Schedule / Manual / Alertmanager trigger 통합 실행 모델
+- `CronDaemonRun.status` 실행 이력
+- explicit `targets.nodes`
+- target nodes는 CronDaemonJob `nodeSelector`를 확장하지 않고 축소만 수행
+- trigger metadata
+  - type
+  - source
+  - reason
+  - fingerprint
+  - firedAt
+- `spec.triggerPolicy.cooldownSeconds`
+- same fingerprint cooldown -> `SkippedCooldown`
+- Worker/Completion에 trigger context 환경변수 주입
+- optional `alert-adapter` mode
+- standard Alertmanager webhook parsing
+- alert labels:
+  - `cdj_job`
+  - `cdj_namespace`
+  - `cdj_target_node`
+  - `cdj_target_nodes`
+- deterministic Alertmanager Run name for webhook retry idempotency
+- resolved alert ignore
+- optional `WEBHOOK_TOKEN`
+- Alert adapter separate SA/RBAC/Deployment/Service
+- PrometheusRule and Alertmanager configuration samples
+- manual-run sample
+
+## Preserved boundaries
+
+- Operator에는 Gitea/Markdown/Slack 비즈니스 로직 없음
+- Alert 이름을 Operator/adapter 코드에 하드코딩하지 않음
+- hostAccess는 Worker-only, read-only
+- privileged/hostPID/hostNetwork 자동 부여 없음
+- Completion pod-log RBAC는 별도 workload 책임
+- Alert adapter는 `CronDaemonRun create`만 허용
+
+## Compatibility note
+
+`CronDaemonJob` YAML의 `jobTemplate`, `completionTemplate`, `hostAccess`는 v0.3.0과 호환됩니다. 다만 실행 상태의 상세 정보는 이제 `CronDaemonJob.status`가 아니라 `CronDaemonRun.status`에 기록됩니다.
+
+## Validation
+
+- schedule creates CronDaemonRun instead of Worker Jobs
+- manual/alert Run -> Ready node fan-out
+- explicit target narrowing
+- cooldown/deduplication
+- AllFinished completion
+- host root read-only injection
+- completion host isolation
+- Alertmanager firing webhook -> Run create
+- resolved alert ignored
+- `go test ./...`
+- `go vet ./...`
+- Linux amd64 static build
+- YAML parse validation

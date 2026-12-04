@@ -1,0 +1,14 @@
+apiVersion: crondaemonjob.io/v1alpha1
+kind: CronDaemonRun
+metadata:
+  name: busybox-basic-manual-001
+  namespace: cron-daemon-job-system
+spec:
+  jobRef: busybox-basic
+  trigger:
+    type: Manual
+    source: kubectl
+    reason: incident-investigation
+  targets:
+    nodes:
+      - worker-01

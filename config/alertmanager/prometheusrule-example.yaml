@@ -1,0 +1,21 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: cdj-node-diagnosis-example
+  namespace: monitoring
+spec:
+  groups:
+    - name: cdj-node-diagnosis
+      rules:
+        - alert: ExampleNodeMemoryPressureDiagnosis
+          expr: node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes < 0.05
+          for: 5m
+          labels:
+            severity: warning
+            # Generic adapter contract. No alert name is hard-coded in the operator.
+            cdj_job: node-memory-diagnosis
+            cdj_namespace: cron-daemon-job-system
+            # Set this to a label that is the Kubernetes node name in your metric/rule.
+            cdj_target_node: '{{ $labels.node }}'
+          annotations:
+            summary: Run read-only node memory diagnosis

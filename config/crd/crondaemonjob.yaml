@@ -1,0 +1,107 @@
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: crondaemonjobs.crondaemonjob.io
+spec:
+  group: crondaemonjob.io
+  scope: Namespaced
+  names:
+    plural: crondaemonjobs
+    singular: crondaemonjob
+    kind: CronDaemonJob
+    shortNames: [cdj]
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      subresources:
+        status: {}
+      additionalPrinterColumns:
+        - name: Schedule
+          type: string
+          jsonPath: .spec.schedule
+        - name: Phase
+          type: string
+          jsonPath: .status.phase
+        - name: LastRun
+          type: string
+          jsonPath: .status.lastRunName
+      schema:
+        openAPIV3Schema:
+          type: object
+          required: [spec]
+          properties:
+            spec:
+              type: object
+              required: [schedule, jobTemplate]
+              properties:
+                schedule:
+                  type: string
+                  description: Standard 5-field cron expression (minute hour day month weekday).
+                timeZone:
+                  type: string
+                  default: Asia/Seoul
+                nodeSelector:
+                  type: object
+                  additionalProperties:
+                    type: string
+                onlyReady:
+                  type: boolean
+                  default: true
+                startingDeadlineSeconds:
+                  type: integer
+                  format: int64
+                  minimum: 0
+                  default: 300
+                runHistoryLimit:
+                  type: integer
+                  format: int64
+                  minimum: 0
+                  default: 10
+                  description: Finished CronDaemonRuns kept per definition; older ones are deleted with their Jobs. 0 keeps all.
+                triggerPolicy:
+                  type: object
+                  description: Generic policy applied to externally-triggered runs.
+                  properties:
+                    cooldownSeconds:
+                      type: integer
+                      format: int64
+                      minimum: 0
+                      description: Skip a run when the same non-empty trigger fingerprint ran within this window. 0 disables cooldown.
+                hostAccess:
+                  type: object
+                  description: Optional worker-only read-only mount of the target node root filesystem (/).
+                  properties:
+                    enabled:
+                      type: boolean
+                      default: false
+                    mountPath:
+                      type: string
+                      default: /host
+                    recursiveReadOnly:
+                      type: string
+                      enum: [Disabled, IfPossible, Enabled]
+                      default: Disabled
+                jobTemplate:
+                  type: object
+                  required: [spec]
+                  properties:
+                    spec:
+                      type: object
+                      description: Kubernetes batch/v1 JobSpec used for every target node.
+                      x-kubernetes-preserve-unknown-fields: true
+                completionTemplate:
+                  type: object
+                  required: [spec]
+                  properties:
+                    policy:
+                      type: string
+                      enum: [AllFinished, AllSucceeded]
+                      default: AllFinished
+                    spec:
+                      type: object
+                      description: Kubernetes batch/v1 JobSpec executed once after worker jobs finish.
+                      x-kubernetes-preserve-unknown-fields: true
+            status:
+              type: object
+              x-kubernetes-preserve-unknown-fields: true

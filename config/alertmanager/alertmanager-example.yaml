@@ -1,0 +1,10 @@
+# Alertmanager receiver fragment.
+# Merge this receiver into your existing Alertmanager configuration.
+receivers:
+  - name: cron-daemon-job
+    webhook_configs:
+      - url: http://cdj-alert-adapter.cron-daemon-job-system.svc:8080/alerts
+        send_resolved: false
+
+# Route alerts carrying cdj_job to the adapter receiver as appropriate for your routing tree.
+# Example matcher syntax depends on your existing Alertmanager configuration.

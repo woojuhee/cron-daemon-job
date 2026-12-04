@@ -1,0 +1,85 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: cdj-alert-adapter
+  namespace: cron-daemon-job-system
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: cdj-alert-adapter
+rules:
+  - apiGroups: ["crondaemonjob.io"]
+    resources: ["crondaemonruns"]
+    verbs: ["create"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: cdj-alert-adapter
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: cdj-alert-adapter
+subjects:
+  - kind: ServiceAccount
+    name: cdj-alert-adapter
+    namespace: cron-daemon-job-system
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cdj-alert-adapter
+  namespace: cron-daemon-job-system
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: cdj-alert-adapter
+  template:
+    metadata:
+      labels:
+        app: cdj-alert-adapter
+    spec:
+      serviceAccountName: cdj-alert-adapter
+      containers:
+        - name: adapter
+          image: REGISTRY/cron-daemon-job:v0.5.0
+          imagePullPolicy: IfNotPresent
+          args: ["alert-adapter"]
+          env:
+            - name: LISTEN_ADDR
+              value: ":8080"
+            - name: DEFAULT_NAMESPACE
+              value: cron-daemon-job-system
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+          resources:
+            requests:
+              cpu: 5m
+              memory: 16Mi
+            limits:
+              cpu: 100m
+              memory: 64Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cdj-alert-adapter
+  namespace: cron-daemon-job-system
+spec:
+  selector:
+    app: cdj-alert-adapter
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http

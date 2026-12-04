@@ -1,0 +1,35 @@
+# OPTIONAL generic example only. It is intentionally NOT part of config/install.yaml.
+# Copy/customize this in the workload repository only when a completion Job must
+# query Worker Pods/logs.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: cdj-completion-reader
+  namespace: cron-daemon-job-system
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: cdj-completion-reader
+  namespace: cron-daemon-job-system
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list"]
+  - apiGroups: [""]
+    resources: ["pods/log"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: cdj-completion-reader
+  namespace: cron-daemon-job-system
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: cdj-completion-reader
+subjects:
+  - kind: ServiceAccount
+    name: cdj-completion-reader
+    namespace: cron-daemon-job-system

@@ -1,0 +1,33 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cron-daemon-job-operator
+  namespace: cron-daemon-job-system
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: cron-daemon-job-operator
+  template:
+    metadata:
+      labels:
+        app: cron-daemon-job-operator
+    spec:
+      serviceAccountName: cron-daemon-job
+      containers:
+        - name: operator
+          image: REGISTRY/cron-daemon-job:v0.5.0
+          imagePullPolicy: IfNotPresent
+          args: ["operator"]
+          env:
+            # 변경 통보(watch) 방식. 놓친 이벤트 대비 전체 재조회 주기
+            - name: RESYNC_INTERVAL
+              value: 10m
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+      terminationGracePeriodSeconds: 10

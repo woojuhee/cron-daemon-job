@@ -1,0 +1,67 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cdj-host-inspect
+  namespace: cron-daemon-job-system
+data:
+  inspect.sh: |
+    #!/bin/sh
+    set -eu
+    H="${CDJ_HOST_ROOT:-/host}"
+    echo "run=${CDJ_RUN_ID} node=${CDJ_NODE_NAME} host=${H}"
+    echo "== os-release =="
+    cat "${H}/etc/os-release" 2>/dev/null || true
+    echo "== loadavg =="
+    cat "${H}/proc/loadavg" 2>/dev/null || true
+    echo "== meminfo =="
+    head -n 20 "${H}/proc/meminfo" 2>/dev/null || true
+    echo "== mounts =="
+    cat "${H}/proc/mounts" 2>/dev/null | head -n 50 || true
+    echo "== disk =="
+    df -h "${H}" 2>/dev/null || true
+    echo "== network devices =="
+    ls -la "${H}/sys/class/net" 2>/dev/null || true
+---
+apiVersion: crondaemonjob.io/v1alpha1
+kind: CronDaemonJob
+metadata:
+  name: host-inspect
+  namespace: cron-daemon-job-system
+spec:
+  schedule: "0 3 * * *"
+  timeZone: Asia/Seoul
+  onlyReady: true
+  startingDeadlineSeconds: 300
+  nodeSelector: {}
+
+  triggerPolicy:
+    cooldownSeconds: 1800
+
+  # Worker-only. The operator mounts the target node root filesystem at /host.
+  # It is always mounted readOnly; privileged/hostPID/hostNetwork are NOT added.
+  hostAccess:
+    enabled: true
+    mountPath: /host
+    recursiveReadOnly: Disabled
+
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      ttlSecondsAfterFinished: 86400
+      activeDeadlineSeconds: 900
+      template:
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: worker
+              image: busybox:1.36
+              imagePullPolicy: IfNotPresent
+              command: ["/bin/sh", "/scripts/inspect.sh"]
+              volumeMounts:
+                - name: scripts
+                  mountPath: /scripts
+          volumes:
+            - name: scripts
+              configMap:
+                name: cdj-host-inspect
+                defaultMode: 0755

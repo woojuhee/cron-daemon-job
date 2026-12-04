@@ -1,0 +1,68 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: node-memory-diagnosis
+  namespace: cron-daemon-job-system
+data:
+  diagnose.sh: |
+    #!/bin/sh
+    set -eu
+    H="${CDJ_HOST_ROOT:-/host}"
+    echo "run=${CDJ_RUN_NAME} node=${CDJ_NODE_NAME} trigger=${CDJ_TRIGGER_TYPE:-} reason=${CDJ_TRIGGER_REASON:-}"
+    echo "== /proc/loadavg =="
+    cat "${H}/proc/loadavg" 2>/dev/null || true
+    echo "== /proc/meminfo =="
+    cat "${H}/proc/meminfo" 2>/dev/null || true
+    echo "== /proc/pressure/memory =="
+    cat "${H}/proc/pressure/memory" 2>/dev/null || true
+    echo "== selected /proc/vmstat =="
+    grep -E '^(pgmajfault|pgfault|pswpin|pswpout|oom_kill|workingset_refault)' "${H}/proc/vmstat" 2>/dev/null || true
+    echo "== recent kernel log files when available =="
+    tail -n 100 "${H}/var/log/kern.log" 2>/dev/null || true
+    tail -n 100 "${H}/var/log/messages" 2>/dev/null || true
+---
+apiVersion: crondaemonjob.io/v1alpha1
+kind: CronDaemonJob
+metadata:
+  name: node-memory-diagnosis
+  namespace: cron-daemon-job-system
+spec:
+  # Baseline collection once per day; Alertmanager can create extra Runs on demand.
+  schedule: "0 3 * * *"
+  timeZone: Asia/Seoul
+  onlyReady: true
+  nodeSelector: {}
+  triggerPolicy:
+    cooldownSeconds: 1800
+  hostAccess:
+    enabled: true
+    mountPath: /host
+    recursiveReadOnly: Disabled
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      ttlSecondsAfterFinished: 86400
+      activeDeadlineSeconds: 300
+      template:
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: diagnosis
+              image: busybox:1.36
+              imagePullPolicy: IfNotPresent
+              command: ["/bin/sh", "/scripts/diagnose.sh"]
+              resources:
+                requests:
+                  cpu: 5m
+                  memory: 8Mi
+                limits:
+                  cpu: 100m
+                  memory: 64Mi
+              volumeMounts:
+                - name: scripts
+                  mountPath: /scripts
+          volumes:
+            - name: scripts
+              configMap:
+                name: node-memory-diagnosis
+                defaultMode: 0755

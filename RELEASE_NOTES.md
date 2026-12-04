@@ -1,3 +1,17 @@
+# v0.6.0
+
+API 그룹 이름을 `crondaemonjob.io` 로 변경한 버전입니다. 동작 변경은 없습니다.
+
+## Changed
+
+- API 그룹: `crondaemonjob.io` (`crondaemonjobs.crondaemonjob.io`, `crondaemonruns.crondaemonjob.io`)
+- 라벨·어노테이션 접두사: `crondaemonjob.io/`
+- Go 모듈 경로: `github.com/woojuhee/cron-daemon-job`
+
+## Upgrade
+
+그룹 이름이 달라 기존 CRD 를 제자리에서 바꿀 수 없음. 새 CRD·RBAC 적용 → operator 이미지 교체 → 새 그룹으로 `CronDaemonJob` 재생성 → 이전 그룹의 리소스·CRD 삭제 순서로 진행.
+
 # v0.5.0
 
 주기적 전체 조회를 없애고 변경이 있을 때만 조정하도록 바꾼 버전입니다. 실행 이력 보존 개수도 추가했습니다.

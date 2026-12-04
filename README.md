@@ -1,4 +1,4 @@
-# CronDaemonJob Operator v0.5.0
+# CronDaemonJob Operator v0.6.0
 
 `CronDaemonJob`은 **대상 Kubernetes Node마다 일회성 Job을 fan-out**하고, 필요하면 모든 Worker가 끝난 뒤 **Completion Job 하나**를 실행하는 범용 Operator입니다.
 
@@ -235,7 +235,7 @@ CronDaemonJob
 `alert-adapter`는 Operator와 별도 Deployment입니다. 같은 작은 `cdj` 이미지에서 `alert-adapter` 모드로 실행하지만 RBAC과 Pod는 분리되어 있습니다.
 
 ```bash
-make alert-adapter IMAGE=<registry>/cron-daemon-job:v0.5.0
+make alert-adapter IMAGE=<registry>/cron-daemon-job:v0.6.0
 ```
 
 Service endpoint:
@@ -417,17 +417,17 @@ node-incident-snapshot
 make test
 make build
 
-make docker-build IMAGE=<registry>/cron-daemon-job:v0.5.0
-docker push <registry>/cron-daemon-job:v0.5.0
+make docker-build IMAGE=<registry>/cron-daemon-job:v0.6.0
+docker push <registry>/cron-daemon-job:v0.6.0
 
-make manifests IMAGE=<registry>/cron-daemon-job:v0.5.0
+make manifests IMAGE=<registry>/cron-daemon-job:v0.6.0
 kubectl apply -f config/install.yaml
 ```
 
 Optional Alertmanager adapter:
 
 ```bash
-make alert-adapter IMAGE=<registry>/cron-daemon-job:v0.5.0
+make alert-adapter IMAGE=<registry>/cron-daemon-job:v0.6.0
 ```
 
 Examples:

@@ -254,7 +254,7 @@ spec:
       serviceAccountName: cron-daemon-job
       containers:
         - name: operator
-          image: registry.example.com/platform/cron-daemon-job:v0.5.0
+          image: registry.example.com/platform/cron-daemon-job:v0.6.0
           imagePullPolicy: IfNotPresent
           args: ["operator"]
           env:

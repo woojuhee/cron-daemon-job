@@ -15,6 +15,10 @@ rules:
   - apiGroups: ["batch"]
     resources: ["jobs"]
     verbs: ["get", "list", "watch", "create"]
+  # Probe results are read from the probe pod's termination message.
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list"]
   - apiGroups: ["crondaemonjob.io"]
     resources: ["crondaemonjobs"]
     verbs: ["get", "list", "watch"]

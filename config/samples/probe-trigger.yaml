@@ -1,0 +1,41 @@
+# A probe decides, on its own schedule, whether the CronDaemonJob should run now.
+# Here the probe fires when /shared/run-now exists; anything written on the
+# first line of /dev/termination-log becomes trigger.reason of the run.
+apiVersion: crondaemonjob.io/v1alpha1
+kind: CronDaemonJob
+metadata:
+  name: probe-demo
+  namespace: default
+spec:
+  schedule: "0 6 * * *"
+  timeZone: Asia/Seoul
+  probes:
+    - name: request
+      schedule: "*/10 * * * *"
+      jobTemplate:
+        spec:
+          activeDeadlineSeconds: 120
+          template:
+            spec:
+              containers:
+                - name: probe
+                  image: busybox:1.36
+                  command: ["/bin/sh", "-c"]
+                  args:
+                    - |
+                      # exit 0 with an empty message = nothing to do
+                      [ -e /shared/run-now ] || exit 0
+                      echo "run-now file present" > /dev/termination-log
+                  volumeMounts:
+                    - {name: shared, mountPath: /shared}
+              volumes:
+                - name: shared
+                  hostPath: {path: /var/tmp/cdj-probe-demo, type: DirectoryOrCreate}
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          containers:
+            - name: worker
+              image: busybox:1.36
+              command: ["/bin/sh", "-c", "echo trigger=$CDJ_TRIGGER_TYPE/$CDJ_TRIGGER_SOURCE reason=$CDJ_TRIGGER_REASON node=$CDJ_NODE_NAME"]

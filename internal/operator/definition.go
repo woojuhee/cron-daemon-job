@@ -13,6 +13,9 @@ func (r *Runner) reconcileDefinition(cr *CronDaemonJob) error {
 	if err := validateSpec(cr.Spec); err != nil {
 		return r.setDefinitionStatus(cr, "InvalidSpec", map[string]any{"message": err.Error()})
 	}
+	if err := validateProbes(cr.Metadata.Name, cr.Spec); err != nil {
+		return r.setDefinitionStatus(cr, "InvalidSpec", map[string]any{"message": err.Error()})
+	}
 	expr, err := cronexpr.Parse(cr.Spec.Schedule)
 	if err != nil {
 		return r.setDefinitionStatus(cr, "InvalidSchedule", map[string]any{"message": err.Error()})
@@ -159,20 +162,25 @@ func scheduledRunName(defName string, scheduled time.Time) string {
 // back startingDeadlineSeconds exactly like reconcileDefinition. It returns
 // the zero time when nothing is due or the spec cannot be evaluated.
 func dueTime(spec Spec, now time.Time) time.Time {
-	expr, err := cronexpr.Parse(spec.Schedule)
+	return dueAt(spec.Schedule, spec.TimeZone, spec.StartingDeadlineSeconds, now)
+}
+
+// dueAt is dueTime for an arbitrary schedule.
+func dueAt(schedule, timeZone string, startingDeadlineSeconds *int64, now time.Time) time.Time {
+	expr, err := cronexpr.Parse(schedule)
 	if err != nil {
 		return time.Time{}
 	}
 	loc := time.Local
-	if spec.TimeZone != "" {
-		if loc, err = time.LoadLocation(spec.TimeZone); err != nil {
+	if timeZone != "" {
+		if loc, err = time.LoadLocation(timeZone); err != nil {
 			return time.Time{}
 		}
 	}
 	now = now.In(loc).Truncate(time.Minute)
 	deadline := int64(300)
-	if spec.StartingDeadlineSeconds != nil {
-		deadline = *spec.StartingDeadlineSeconds
+	if startingDeadlineSeconds != nil {
+		deadline = *startingDeadlineSeconds
 	}
 	for i := int64(0); i <= deadline/60; i++ {
 		candidate := now.Add(-time.Duration(i) * time.Minute)

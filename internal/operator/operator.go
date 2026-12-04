@@ -39,6 +39,9 @@ type Runner struct {
 	defs []CronDaemonJob
 	// fired remembers the last scheduled run name handled per definition.
 	fired map[string]string
+	// failed is set when a reconcile pass hit an error, so the pass is
+	// retried soon instead of waiting for the next event or resync.
+	failed bool
 }
 
 func (r *Runner) now() time.Time {
@@ -115,9 +118,22 @@ func (r *Runner) runWatching(ctx context.Context, resync time.Duration) error {
 		go r.watchLoop(ctx, w, notify)
 	}
 
-	if err := r.reconcileAll(); err != nil {
-		log.Printf("initial reconcile error: %v", err)
+	retryDelay := envDuration("RETRY_INTERVAL", 15*time.Second)
+	retry := time.NewTimer(time.Hour)
+	retry.Stop()
+	defer retry.Stop()
+	pass := func(what string) {
+		r.failed = false
+		if err := r.reconcileAll(); err != nil {
+			log.Printf("%s error: %v", what, err)
+			r.failed = true
+		}
+		if r.failed {
+			retry.Reset(retryDelay)
+		}
 	}
+
+	pass("initial reconcile")
 	resyncTicker := time.NewTicker(resync)
 	defer resyncTicker.Stop()
 	minute := time.NewTimer(untilNextMinute(time.Now()))
@@ -126,6 +142,8 @@ func (r *Runner) runWatching(ctx context.Context, resync time.Duration) error {
 		select {
 		case <-ctx.Done():
 			return nil
+		case <-retry.C:
+			pass("retry")
 		case <-trigger:
 			// Events arrive in bursts (N worker jobs finishing); handle them once.
 			select {
@@ -137,15 +155,14 @@ func (r *Runner) runWatching(ctx context.Context, resync time.Duration) error {
 			case <-trigger:
 			default:
 			}
-			if err := r.reconcileAll(); err != nil {
-				log.Printf("reconcile error: %v", err)
-			}
+			pass("reconcile")
 		case <-resyncTicker.C:
-			if err := r.reconcileAll(); err != nil {
-				log.Printf("resync error: %v", err)
-			}
+			pass("resync")
 		case <-minute.C:
 			r.scheduleTick()
+			if r.failed {
+				retry.Reset(retryDelay)
+			}
 			minute.Reset(untilNextMinute(time.Now()))
 		}
 	}
@@ -164,20 +181,43 @@ func (r *Runner) scheduleTick() {
 	}
 	for i := range r.defs {
 		def := &r.defs[i]
+		key := def.Metadata.Namespace + "/" + def.Metadata.Name
+		r.probeTick(def, key)
 		due := dueTime(def.Spec, r.now())
 		if due.IsZero() {
 			continue
 		}
-		key := def.Metadata.Namespace + "/" + def.Metadata.Name
 		name := scheduledRunName(def.Metadata.Name, due)
 		if r.fired[key] == name {
 			continue
 		}
 		if err := r.reconcileDefinition(def); err != nil {
 			log.Printf("CronDaemonJob %s: schedule: %v", key, err)
+			r.failed = true
 			continue
 		}
 		r.fired[key] = name
+	}
+}
+
+// probeTick starts probes of a cached definition whose schedule is due.
+func (r *Runner) probeTick(def *CronDaemonJob, key string) {
+	for _, p := range def.Spec.Probes {
+		due := dueAt(p.Schedule, def.Spec.TimeZone, def.Spec.StartingDeadlineSeconds, r.now())
+		if due.IsZero() {
+			continue
+		}
+		pkey := key + "/probe/" + p.Name
+		name := probeJobName(def.Metadata.Name, p.Name, due)
+		if r.fired[pkey] == name {
+			continue
+		}
+		if err := r.reconcileProbes(def); err != nil {
+			log.Printf("CronDaemonJob %s: %v", key, err)
+			r.failed = true
+			return
+		}
+		r.fired[pkey] = name
 	}
 }
 
@@ -190,6 +230,11 @@ func (r *Runner) reconcileAll() error {
 	for i := range defs {
 		if err := r.reconcileDefinition(&defs[i]); err != nil {
 			log.Printf("CronDaemonJob %s/%s: %v", defs[i].Metadata.Namespace, defs[i].Metadata.Name, err)
+			r.failed = true
+		}
+		if err := r.reconcileProbes(&defs[i]); err != nil {
+			log.Printf("CronDaemonJob %s/%s: %v", defs[i].Metadata.Namespace, defs[i].Metadata.Name, err)
+			r.failed = true
 		}
 	}
 
@@ -202,6 +247,7 @@ func (r *Runner) reconcileAll() error {
 	for i := range runs {
 		if err := r.reconcileRun(&runs[i]); err != nil {
 			log.Printf("CronDaemonRun %s/%s: %v", runs[i].Metadata.Namespace, runs[i].Metadata.Name, err)
+			r.failed = true
 		}
 	}
 	r.pruneRuns(defs, runs)

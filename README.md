@@ -1,4 +1,4 @@
-# CronDaemonJob Operator v0.6.0
+# CronDaemonJob Operator v0.7.0
 
 `CronDaemonJob`은 **대상 Kubernetes Node마다 일회성 Job을 fan-out**하고, 필요하면 모든 Worker가 끝난 뒤 **Completion Job 하나**를 실행하는 범용 Operator입니다.
 
@@ -230,12 +230,50 @@ CronDaemonJob
 
 ---
 
+# Probe trigger
+
+스케줄·수동·Alertmanager 외에, **probe** 로 실행 여부를 판단할 수 있음. probe 는 operator 가 자체 스케줄로 띄우는 작은 Job 이고, 무엇을 볼지는 probe 컨테이너가 결정함(파일, HTTP 응답, git 저장소의 요청 파일 등). operator 는 결과만 읽음.
+
+```yaml
+spec:
+  schedule: "0 6 * * *"
+  probes:
+    - name: request
+      schedule: "30 * * * *"        # spec.timeZone 기준
+      jobTemplate:
+        spec:
+          template:
+            spec:
+              containers:
+                - name: probe
+                  image: busybox:1.36
+                  command: ["/bin/sh", "-c", "[ -e /shared/run-now ] && echo requested > /dev/termination-log; exit 0"]
+```
+
+규칙:
+
+- probe Job 이 **성공(exit 0)** 하고 종료 메시지(`/dev/termination-log`)가 비어 있지 않으면 `CronDaemonRun` 을 1개 생성
+  - 1번째 줄 → `trigger.reason`
+  - 2번째 줄(선택) → `trigger.fingerprint` (`triggerPolicy.cooldownSeconds` 적용 대상)
+  - `trigger.type: Probe`, `trigger.source: <probe 이름>`
+- 종료 메시지가 비었으면 아무 일도 없음. probe 가 실패하면 실행하지 않고 `status.probes.<이름>.lastResult: Failed` 로만 남김
+- 같은 정의의 Run 이 진행 중이면 끝날 때까지 기다렸다가 생성
+- 이전 probe Job 이 아직 돌고 있으면 새 probe 를 띄우지 않음
+- probe 결과는 한 번만 처리됨 (`status.probes.<이름>.lastJob`). "요청을 소비했다"는 표시(파일 삭제 등)는 probe 가 종료 메시지를 쓰기 **전에** 직접 수행할 것
+- 기본값: `backoffLimit: 0`, `ttlSecondsAfterFinished: 3600`, `restartPolicy: Never`
+- probe 컨테이너에는 `CDJ_NAME`, `CDJ_NAMESPACE`, `CDJ_ROLE=probe`, `CDJ_PROBE_NAME` 주입
+- Job 이름: `<정의 이름>-probe-<probe 이름>-YYYYMMDD-HHMM` (63자 이내여야 함), 생성되는 Run 도 같은 이름
+
+operator 는 probe 파드의 종료 메시지를 읽으므로 `pods` get/list 권한이 필요함 (`config/rbac/rbac.yaml`).
+
+샘플: `config/samples/probe-trigger.yaml`
+
 # Alertmanager integration
 
 `alert-adapter`는 Operator와 별도 Deployment입니다. 같은 작은 `cdj` 이미지에서 `alert-adapter` 모드로 실행하지만 RBAC과 Pod는 분리되어 있습니다.
 
 ```bash
-make alert-adapter IMAGE=<registry>/cron-daemon-job:v0.6.0
+make alert-adapter IMAGE=<registry>/cron-daemon-job:v0.7.0
 ```
 
 Service endpoint:
@@ -417,17 +455,17 @@ node-incident-snapshot
 make test
 make build
 
-make docker-build IMAGE=<registry>/cron-daemon-job:v0.6.0
-docker push <registry>/cron-daemon-job:v0.6.0
+make docker-build IMAGE=<registry>/cron-daemon-job:v0.7.0
+docker push <registry>/cron-daemon-job:v0.7.0
 
-make manifests IMAGE=<registry>/cron-daemon-job:v0.6.0
+make manifests IMAGE=<registry>/cron-daemon-job:v0.7.0
 kubectl apply -f config/install.yaml
 ```
 
 Optional Alertmanager adapter:
 
 ```bash
-make alert-adapter IMAGE=<registry>/cron-daemon-job:v0.6.0
+make alert-adapter IMAGE=<registry>/cron-daemon-job:v0.7.0
 ```
 
 Examples:

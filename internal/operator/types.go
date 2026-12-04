@@ -44,9 +44,19 @@ type Spec struct {
 	CompletionTemplate      *CompletionTemplate `json:"completionTemplate,omitempty"`
 	HostAccess              *HostAccessSpec     `json:"hostAccess,omitempty"`
 	TriggerPolicy           *TriggerPolicy      `json:"triggerPolicy,omitempty"`
+	// Probes are scheduled Jobs that decide whether a run should start.
+	Probes []ProbeSpec `json:"probes,omitempty"`
 	// RunHistoryLimit is how many finished CronDaemonRuns to keep per definition.
 	// Unset means defaultRunHistoryLimit; 0 keeps every run.
 	RunHistoryLimit *int64 `json:"runHistoryLimit,omitempty"`
+}
+
+// ProbeSpec runs JobTemplate on Schedule (in the definition's timeZone). A
+// probe that succeeds with a non-empty termination message starts a run.
+type ProbeSpec struct {
+	Name        string      `json:"name"`
+	Schedule    string      `json:"schedule"`
+	JobTemplate JobTemplate `json:"jobTemplate"`
 }
 
 type TriggerPolicy struct {

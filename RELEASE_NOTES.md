@@ -1,3 +1,22 @@
+# v0.7.0
+
+probe 트리거를 추가하고, 조정 실패 시 재시도가 없던 문제를 고친 버전입니다.
+
+## Added
+
+- `spec.probes[]`: operator 가 스케줄대로 probe Job 을 띄우고, 성공한 probe 의 종료 메시지가 비어 있지 않으면 `CronDaemonRun`(`trigger.type: Probe`) 생성. 상세는 README 의 "Probe trigger"
+- `status.probes.<이름>`: `lastJob`, `lastResult`(Fired / NotFired / Failed), `lastRunName`, `lastReason`, `lastFiredAt`, `lastCheckedAt`
+- RBAC: `pods` get/list (probe 종료 메시지 조회)
+- `RETRY_INTERVAL` (기본 15s)
+
+## Fixed
+
+- 조정 중 오류가 나면 다음 이벤트나 `RESYNC_INTERVAL`(10분)까지 재시도하지 않던 문제. CRD 등록 직후 `429 storage is (re)initializing` 에 걸리면 수동 Run 이 10분간 잡히지 않았음. 이제 오류가 난 조정은 `RETRY_INTERVAL` 뒤 다시 수행
+
+## Upgrade
+
+v0.6.0 에서: CRD(`crondaemonjobs`)·RBAC 재적용 → operator 이미지 교체. 기존 `CronDaemonJob` 은 그대로 동작하며 `spec.probes` 는 필요한 정의에만 추가.
+
 # v0.6.0
 
 API 그룹 이름을 `crondaemonjob.io` 로 변경한 버전입니다. 동작 변경은 없습니다.

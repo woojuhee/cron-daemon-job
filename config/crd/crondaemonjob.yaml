@@ -59,6 +59,29 @@ spec:
                   minimum: 0
                   default: 10
                   description: Finished CronDaemonRuns kept per definition; older ones are deleted with their Jobs. 0 keeps all.
+                probes:
+                  type: array
+                  maxItems: 8
+                  description: Scheduled probe Jobs. A probe that succeeds with a non-empty termination message starts a CronDaemonRun (line 1 = trigger.reason, optional line 2 = trigger.fingerprint).
+                  items:
+                    type: object
+                    required: [name, schedule, jobTemplate]
+                    properties:
+                      name:
+                        type: string
+                        minLength: 1
+                        maxLength: 30
+                        pattern: '^[a-z0-9]([-a-z0-9]*[a-z0-9])?$'
+                      schedule:
+                        type: string
+                        description: 5-field cron expression, evaluated in spec.timeZone.
+                      jobTemplate:
+                        type: object
+                        required: [spec]
+                        properties:
+                          spec:
+                            type: object
+                            x-kubernetes-preserve-unknown-fields: true
                 triggerPolicy:
                   type: object
                   description: Generic policy applied to externally-triggered runs.

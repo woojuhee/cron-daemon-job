@@ -13,6 +13,11 @@ probe 트리거를 추가하고, 조정 실패 시 재시도가 없던 문제를
 
 - 조정 중 오류가 나면 다음 이벤트나 `RESYNC_INTERVAL`(10분)까지 재시도하지 않던 문제. CRD 등록 직후 `429 storage is (re)initializing` 에 걸리면 수동 Run 이 10분간 잡히지 않았음. 이제 오류가 난 조정은 `RETRY_INTERVAL` 뒤 다시 수행
 
+## Notes
+
+- CRD 를 갱신한 직후 기동한 operator 가 첫 조회에서 `429 storage is (re)initializing` 을 한 번 기록할 수 있음. API 서버가 해당 리소스 저장소를 다시 초기화하는 1초 남짓의 구간이며, `RETRY_INTERVAL` 뒤 재시도로 복구됨
+- probe 는 `spec.probes` 유무로 켜고 끔. 이미지 변경 불필요 (README "Probe 켜기·끄기")
+
 ## Upgrade
 
 v0.6.0 에서: CRD(`crondaemonjobs`)·RBAC 재적용 → operator 이미지 교체. 기존 `CronDaemonJob` 은 그대로 동작하며 `spec.probes` 는 필요한 정의에만 추가.

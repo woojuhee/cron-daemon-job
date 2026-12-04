@@ -268,6 +268,27 @@ operator 는 probe 파드의 종료 메시지를 읽으므로 `pods` get/list �
 
 샘플: `config/samples/probe-trigger.yaml`
 
+## Probe 켜기·끄기
+
+probe 는 선택 사항이고, operator 이미지나 Deployment 를 바꾸지 않고 `CronDaemonJob` 정의만으로 켜고 끔.
+
+```bash
+# 끄기: spec.probes 제거 (스케줄 실행·수동 실행은 그대로)
+kubectl -n <ns> patch crondaemonjobs.crondaemonjob.io <name> --type=json \
+  -p '[{"op":"remove","path":"/spec/probes"}]'
+
+# 스케줄만 변경: 평일 07:00~19:55, 5분마다
+kubectl -n <ns> patch crondaemonjobs.crondaemonjob.io <name> --type=json \
+  -p '[{"op":"replace","path":"/spec/probes/0/schedule","value":"*/5 7-19 * * 1-5"}]'
+
+# 상태 확인
+kubectl -n <ns> get crondaemonjobs.crondaemonjob.io <name> -o jsonpath='{.status.probes}'
+```
+
+- 스케줄은 5필드 cron 이며 범위(`7-19`), 간격(`*/5`), 목록(`1,3,5`), 요일(`1-5`)을 지원
+- 요일을 제한하면 그 밖의 시간에 생긴 요청은 다음 probe 실행 때 처리됨
+- probe 가 넘긴 사유는 Worker·Completion 컨테이너에 `CDJ_TRIGGER_REASON` 으로 전달되므로, 워크로드가 사유에 따라 추가 작업(예: 특정 파드 로그 수집)을 하도록 만들 수 있음. operator 는 사유를 해석하지 않음
+
 # Alertmanager integration
 
 `alert-adapter`는 Operator와 별도 Deployment입니다. 같은 작은 `cdj` 이미지에서 `alert-adapter` 모드로 실행하지만 RBAC과 Pod는 분리되어 있습니다.
